@@ -2,7 +2,7 @@
 #define DATA_CONFIG_H
 
 #include <stdbool.h>
-#include <windows.h>
+#include "platform.h"
 
 typedef enum {
     CFG_INT,

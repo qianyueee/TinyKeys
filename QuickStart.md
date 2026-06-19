@@ -31,6 +31,12 @@ You only need your QWERTY keyboard to start playing. The layout is designed to m
   - `[CTRL] + [ENTER]`: **Save As / 另存为新预设** (在底栏输入名称)
 - `[ESC]`: **Exit or Cancel / 退出程序或取消保存**
 
+> **macOS note / macOS 提示**: `[CTRL]` maps to the **Control** key and `[ALT]` to the
+> **Option (⌥)** key. macOS requires granting *Input Monitoring* to your terminal app
+> (System Settings → Privacy & Security → Input Monitoring) before any keys are received.
+> macOS 上 `[CTRL]` 对应 **Control** 键，`[ALT]` 对应 **Option (⌥)** 键；首次使用需在
+> “系统设置 → 隐私与安全性 → 输入监控” 中为终端授予权限，否则无法接收按键。
+
 ### Note Layout / 音符排列规律
 
 All other keys are dedicated to performance. The default mapping follows a strict geometric rule:

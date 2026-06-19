@@ -3,7 +3,6 @@
 #include <stdio.h>
 #include <math.h>
 #include <string.h>
-#include <windows.h>
 
 static bool is_selected(MenuOption option) {
     return get_current_menu_option() == option;

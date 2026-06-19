@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.29)
+cmake_minimum_required(VERSION 3.16)
 project(TinyKeys C)
 
 set(CMAKE_C_STANDARD 11)
@@ -14,9 +14,23 @@ add_executable(tinykeys
     src/data_config.c
     src/audio_engine.c
     src/tui_renderer.c
+    src/platform.c
     ${RESOURCES}
 )
 
 if(WIN32)
     target_link_libraries(tinykeys winmm)
+endif()
+
+if(APPLE)
+    target_link_libraries(tinykeys
+        "-framework CoreFoundation"
+        "-framework CoreAudio"
+        "-framework AudioToolbox"
+        "-framework AudioUnit"
+        "-framework CoreGraphics"
+        "-framework Carbon"
+        pthread
+        m
+    )
 endif()

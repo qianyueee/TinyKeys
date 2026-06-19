@@ -3,7 +3,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
-#include <windows.h>
 
 #define LAST_STATE_FILENAME "config.ini"
 #define PRESET_EXTENSION ".tkp"
@@ -224,24 +223,13 @@ static const char* g_wheel_mode_labels[] = {
     "Pad"
 };
 
-static bool is_absolute_path(const char* path) {
-    return path && ((strlen(path) > 1 && path[1] == ':') || (path[0] == '\\' && path[1] == '\\'));
-}
-
 static void build_app_path(const char* filename, char* out_path, size_t out_size) {
-    char module_path[MAX_PATH];
-    GetModuleFileNameA(NULL, module_path, MAX_PATH);
-    char* last_sep = strrchr(module_path, '\\');
-    if (last_sep) {
-        last_sep[1] = '\0';
-    } else {
-        module_path[0] = '\0';
-    }
-
-    if (is_absolute_path(filename)) {
+    if (platform_path_is_absolute(filename)) {
         snprintf(out_path, out_size, "%s", filename);
     } else {
-        snprintf(out_path, out_size, "%s%s", module_path, filename);
+        char dir[MAX_PATH];
+        platform_executable_dir(dir, sizeof(dir));
+        snprintf(out_path, out_size, "%s%s", dir, filename);
     }
 }
 
@@ -292,34 +280,16 @@ void sync_current_preset_index(void) {
 }
 
 void scan_presets(void) {
-    WIN32_FIND_DATAA find_data;
-    char search_pattern[MAX_PATH];
-    build_app_path("*" PRESET_EXTENSION, search_pattern, sizeof(search_pattern));
-
     free_presets();
 
-    HANDLE find_handle = FindFirstFileA(search_pattern, &find_data);
-    if (find_handle == INVALID_HANDLE_VALUE) {
-        return;
-    }
+    char dir[MAX_PATH];
+    platform_executable_dir(dir, sizeof(dir));
 
-    do {
-        if (find_data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
-            continue;
-        }
+    char** list = NULL;
+    int count = platform_list_presets(dir, PRESET_EXTENSION, &list);
+    g_preset_files = list;
+    g_preset_count = count;
 
-        char** next_list = (char**)realloc(g_preset_files, sizeof(char*) * (g_preset_count + 1));
-        if (!next_list) {
-            continue;
-        }
-        g_preset_files = next_list;
-        g_preset_files[g_preset_count] = _strdup(find_data.cFileName);
-        if (g_preset_files[g_preset_count]) {
-            g_preset_count++;
-        }
-    } while (FindNextFileA(find_handle, &find_data));
-
-    FindClose(find_handle);
     sync_current_preset_index();
 }
 
@@ -353,14 +323,14 @@ bool make_unique_preset_name(const char* base_name, char* out_name, size_t out_s
 
     snprintf(out_name, out_size, "%s", normalized);
     build_app_path(out_name, full_path, sizeof(full_path));
-    if (GetFileAttributesA(full_path) == INVALID_FILE_ATTRIBUTES) {
+    if (!platform_file_exists(full_path)) {
         return true;
     }
 
     for (int index = 1; index < 10000; index++) {
         snprintf(out_name, out_size, "%s_%d%s", stem, index, PRESET_EXTENSION);
         build_app_path(out_name, full_path, sizeof(full_path));
-        if (GetFileAttributesA(full_path) == INVALID_FILE_ATTRIBUTES) {
+        if (!platform_file_exists(full_path)) {
             return true;
         }
     }

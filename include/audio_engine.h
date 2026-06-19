@@ -2,7 +2,7 @@
 #define AUDIO_ENGINE_H
 
 #include <stdbool.h>
-#include <windows.h>
+#include "platform.h"
 #include "../thirdparty/tsf.h"
 #include "../thirdparty/miniaudio_io.h"
 

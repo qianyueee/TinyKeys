@@ -3,8 +3,6 @@
 #include <string.h>
 #include <stdbool.h>
 #include <math.h>
-#include <windows.h>
-#include <mmsystem.h>
 
 #include "../include/data_config.h"
 #include "../include/audio_engine.h"
@@ -12,8 +10,6 @@
 
 bool g_running = true;
 
-#define MOUSE_WHEEL_STEP 120.0f
-#define MOUSE_INPUT_BATCH_SIZE 32
 #define SAVE_STATUS_NORMAL 0
 #define SAVE_STATUS_CONFIRM 1
 #define SAVE_STATUS_SAVED 2
@@ -68,42 +64,11 @@ static void append_save_input_char(char ch) {
     g_save_input[g_save_input_len] = '\0';
 }
 
-static void clear_dead_key_state(UINT vk, UINT scan_code) {
-    BYTE keyboard_state[256] = {0};
-    WCHAR discard[4];
-    while (ToUnicode(vk, scan_code, keyboard_state, discard, 4, 0) < 0) {
-    }
-}
-
 static void append_translated_save_input_char(int vk) {
-    BYTE keyboard_state[256] = {0};
-    WCHAR translated[4];
-
-    for (int i = 0; i < 256; i++) {
-        if (GetAsyncKeyState(i) & 0x8000) {
-            keyboard_state[i] = 0x80;
-        }
-    }
-
-    UINT scan_code = MapVirtualKeyA((UINT)vk, MAPVK_VK_TO_VSC);
-    int translated_count = ToUnicode((UINT)vk, scan_code, keyboard_state, translated, 4, 0);
-    if (translated_count < 0) {
-        clear_dead_key_state((UINT)vk, scan_code);
-        return;
-    }
-
-    if (translated_count <= 0) {
-        return;
-    }
-
-    for (int i = 0; i < translated_count; i++) {
-        WCHAR wc = translated[i];
-        if (wc == L'\0') {
-            continue;
-        }
-        if ((wc >= 32 && wc <= 126) || wc == L' ') {
-            append_save_input_char((char)wc);
-        }
+    char text[8];
+    int count = platform_key_to_text(vk, text, sizeof(text));
+    for (int i = 0; i < count; i++) {
+        append_save_input_char(text[i]);
     }
 }
 
@@ -249,73 +214,43 @@ static void adjust_menu_option(MenuOption option, float delta_units) {
     }
 }
 
-static void process_mouse_wheel(HANDLE hIn) {
-    DWORD event_count = 0;
-    INPUT_RECORD records[MOUSE_INPUT_BATCH_SIZE];
-
-    if (!GetNumberOfConsoleInputEvents(hIn, &event_count) || event_count == 0) {
+static void process_mouse_wheel(void) {
+    int notches = platform_wheel_poll();
+    if (notches == 0) {
         return;
     }
 
-    while (event_count > 0) {
-        DWORD records_to_read = event_count > MOUSE_INPUT_BATCH_SIZE ? MOUSE_INPUT_BATCH_SIZE : event_count;
-        DWORD records_read = 0;
-        if (!ReadConsoleInput(hIn, records, records_to_read, &records_read) || records_read == 0) {
-            break;
+    MenuOption target_option = get_wheel_target_option();
+    if (target_option == MENU_OPTION_COUNT) {
+        target_option = get_current_menu_option();
+    }
+    if (target_option == MENU_OPTION_NONE) {
+        return;
+    }
+
+    // Apply one step per wheel notch so discrete options (Preset/Assign/Mode)
+    // advance once per notch, matching per-event handling.
+    int direction = notches > 0 ? 1 : -1;
+    int steps = notches > 0 ? notches : -notches;
+    bool changed = false;
+    for (int i = 0; i < steps; i++) {
+        float wheel_steps = (float)direction * g_wheel_sense;
+        if (g_wheel_mode == WHEEL_MODE_PAD) {
+            wheel_steps = -wheel_steps;
         }
-
-        for (DWORD i = 0; i < records_read; i++) {
-            INPUT_RECORD* record = &records[i];
-            if (record->EventType != MOUSE_EVENT) {
-                continue;
-            }
-
-            MOUSE_EVENT_RECORD mouse = record->Event.MouseEvent;
-            if (mouse.dwEventFlags != MOUSE_WHEELED) {
-                continue;
-            }
-
-            MenuOption target_option = get_wheel_target_option();
-            if (target_option == MENU_OPTION_COUNT) {
-                target_option = get_current_menu_option();
-            }
-            if (target_option == MENU_OPTION_NONE) {
-                continue;
-            }
-
-            short wheel_delta = (short)HIWORD(mouse.dwButtonState);
-            float wheel_steps = ((float)wheel_delta / MOUSE_WHEEL_STEP) * g_wheel_sense;
-            if (g_wheel_mode == WHEEL_MODE_PAD) {
-                wheel_steps = -wheel_steps;
-            }
-            if (wheel_steps != 0.0f) {
-                adjust_menu_option(target_option, wheel_steps);
-                print_tui();
-            }
+        if (wheel_steps != 0.0f) {
+            adjust_menu_option(target_option, wheel_steps);
+            changed = true;
         }
-
-        if (!GetNumberOfConsoleInputEvents(hIn, &event_count)) {
-            break;
-        }
+    }
+    if (changed) {
+        print_tui();
     }
 }
 
 int main(int argc, char *argv[]) {
-    SetConsoleOutputCP(65001);
-    // Enable ANSI escape codes on Windows and disable console echo/input
-    HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
-    DWORD dwOutMode = 0;
-    GetConsoleMode(hOut, &dwOutMode);
-    SetConsoleMode(hOut, dwOutMode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
-    
-    HANDLE hIn = GetStdHandle(STD_INPUT_HANDLE);
-    DWORD dwInMode = 0;
-    GetConsoleMode(hIn, &dwInMode);
-    // Disable line editing, keep mouse events, and turn off quick edit so wheel input reaches the app.
-    DWORD desiredInMode = dwInMode;
-    desiredInMode &= ~(ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT | ENABLE_QUICK_EDIT_MODE);
-    desiredInMode |= ENABLE_EXTENDED_FLAGS | ENABLE_MOUSE_INPUT;
-    SetConsoleMode(hIn, desiredInMode);
+    // Configure the terminal for the TUI (raw input, ANSI processing, mouse wheel).
+    platform_terminal_init();
 
     scan_presets();
     load_config("config.ini");
@@ -366,7 +301,7 @@ int main(int argc, char *argv[]) {
         }
         
         DWORD current_time = timeGetTime();
-        process_mouse_wheel(hIn);
+        process_mouse_wheel();
         if (g_save_status == SAVE_STATUS_SAVE_AS) {
             poll_save_as_input();
         }
@@ -550,9 +485,8 @@ int main(int argc, char *argv[]) {
 
     timeEndPeriod(1);
 
-    // Show cursor and restore console mode before exit
-    printf("\033[?25h\n");
-    SetConsoleMode(hIn, dwInMode);
+    // Show cursor and restore terminal mode before exit
+    platform_terminal_restore();
     save_last_state();
     free_presets();
 
