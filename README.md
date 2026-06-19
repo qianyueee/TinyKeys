@@ -1,8 +1,8 @@
 # TinyKeys
 
-A lightweight, low-latency, command-line based Isomorphic Keyboard synthesizer for Windows.
+A lightweight, low-latency, command-line based Isomorphic Keyboard synthesizer for Windows and macOS.
 
-一款适用于 Windows 的轻量级、低延迟、命令行同构键盘合成器。
+一款适用于 Windows 和 macOS 的轻量级、低延迟、命令行同构键盘合成器。
 
 > Check out the  [📖 快速上手指南 (QuickStart)](QuickStart.md) for detailed controls and operation tips!
 
@@ -54,29 +54,11 @@ This project is built upon **TinySoundFont (tsf)** and **miniaudio**. Special th
 
 ## Deployment & Build Instructions
 
-This project is written in standard C11 and is designed for Windows (utilizing Windows API for low-latency async key polling).
+This project is written in standard C11 and runs on **Windows** and **macOS**. A thin
+platform layer (`src/platform.c`) abstracts the OS-specific parts: low-latency async key
+polling uses the Windows API on Windows and `CGEventSourceKeyState` (Quartz) on macOS.
 
-### Requirements
-
-- A Windows environment.
-- **MinGW-w64** or **MSYS2** with `gcc` installed.
-- **CMake** (Optional, for CMake build method).
-
-### Build using Makefile
-
-Simply open your terminal in the project root and run:
-
-Bash
-
-```
-make
-```
-
-This will compile the source files and output `TinyKeys.exe`.
-
-### Build using CMake
-
-Bash
+### Build using CMake (both platforms)
 
 ```
 mkdir build
@@ -84,6 +66,25 @@ cd build
 cmake ..
 cmake --build .
 ```
+
+### Windows
+
+- **MinGW-w64** or **MSYS2** with `gcc`, plus **CMake**.
+- The CMake build links `winmm` automatically and produces `tinykeys.exe`.
+
+### macOS
+
+- **Xcode Command Line Tools** (`xcode-select --install`) and **CMake**.
+- The CMake build links the required system frameworks automatically (CoreAudio,
+  AudioToolbox, AudioUnit, CoreGraphics, Carbon) and produces a `tinykeys` binary.
+- **Input Monitoring permission (required).** macOS reads physical key state through
+  `CGEventSourceKeyState`, which is gated by *Input Monitoring*. Grant it to the terminal
+  app you launch TinyKeys from:
+  **System Settings → Privacy & Security → Input Monitoring**, enable your terminal
+  (e.g. Terminal or iTerm), then restart it. Without this permission TinyKeys will run but
+  receive **no keystrokes**.
+- For mouse-wheel parameter control, use a terminal that forwards mouse events (Terminal
+  and iTerm2 both do). Keyboard navigation (arrows / `Ctrl`+`Up`/`Down`) works regardless.
 
 ------
 
