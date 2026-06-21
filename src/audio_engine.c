@@ -366,3 +366,72 @@ void note_off(int actual_note) {
     tsf_channel_note_off(g_TinySoundFont, actual_note, actual_note);
     LeaveCriticalSection(&g_audio_cs);
 }
+
+// Swap the active SoundFont. path == NULL/"" loads the embedded built-in font.
+// The new font is fully prepared before being published to the audio thread, so
+// the lock is only held for the pointer swap.
+bool set_soundfont(const char* path) {
+    tsf* loaded;
+    if (path && path[0]) {
+        loaded = tsf_load_filename(path);
+        if (!loaded) return false; // keep the current font on failure
+    } else {
+        loaded = tsf_load_memory(MinimalSoundFont, sizeof(MinimalSoundFont));
+        if (!loaded) return false;
+    }
+
+    int preset_count = tsf_get_presetcount(loaded);
+    int preset_index = g_sf_preset_index;
+    if (preset_index < 0) preset_index = 0;
+    if (preset_count > 0 && preset_index >= preset_count) preset_index = 0;
+    g_sf_preset_index = preset_index;
+
+    tsf_set_output(loaded, TSF_STEREO_INTERLEAVED, AUDIO_SAMPLE_RATE, 0);
+    for (int channel = 0; channel < NOTE_CHANNEL_COUNT; channel++) {
+        tsf_channel_set_presetindex(loaded, channel, preset_index);
+        tsf_channel_set_volume(loaded, channel, 1.0f);
+        tsf_channel_set_tuning(loaded, channel, 0.0f);
+    }
+
+    EnterCriticalSection(&g_audio_cs);
+    tsf* old = g_TinySoundFont;
+    g_TinySoundFont = loaded;
+    LeaveCriticalSection(&g_audio_cs);
+
+    if (old) tsf_close(old);
+    return true;
+}
+
+int get_sf_preset_count(void) {
+    int count;
+    EnterCriticalSection(&g_audio_cs);
+    count = g_TinySoundFont ? tsf_get_presetcount(g_TinySoundFont) : 0;
+    LeaveCriticalSection(&g_audio_cs);
+    return count;
+}
+
+const char* get_sf_preset_name(int index) {
+    const char* name = NULL;
+    EnterCriticalSection(&g_audio_cs);
+    if (g_TinySoundFont && index >= 0 && index < tsf_get_presetcount(g_TinySoundFont)) {
+        name = tsf_get_presetname(g_TinySoundFont, index);
+    }
+    LeaveCriticalSection(&g_audio_cs);
+    return name ? name : "Default";
+}
+
+void set_sf_preset_index(int index) {
+    EnterCriticalSection(&g_audio_cs);
+    if (g_TinySoundFont) {
+        int count = tsf_get_presetcount(g_TinySoundFont);
+        if (count > 0) {
+            if (index < 0) index = 0;
+            if (index >= count) index = count - 1;
+            for (int channel = 0; channel < NOTE_CHANNEL_COUNT; channel++) {
+                tsf_channel_set_presetindex(g_TinySoundFont, channel, index);
+            }
+            g_sf_preset_index = index;
+        }
+    }
+    LeaveCriticalSection(&g_audio_cs);
+}

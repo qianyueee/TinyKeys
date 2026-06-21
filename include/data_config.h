@@ -44,6 +44,8 @@ typedef enum {
     MENU_WHEEL_ASSIGN,
     MENU_WHEEL_MODE,
     MENU_WHEEL_SENSE,
+    MENU_SOUNDFONT,
+    MENU_SF_PRESET,
     MENU_OPTION_COUNT,
     MENU_OPTION_NONE = -1
 } MenuOption;
@@ -160,6 +162,13 @@ extern char** g_preset_files;
 extern int g_preset_count;
 extern int g_current_preset_index;
 
+// SoundFont (.sf2) selection
+extern char** g_soundfont_files;
+extern int g_soundfont_count;
+extern int g_current_soundfont_index; // -1 = built-in, else index into g_soundfont_files
+extern char g_current_soundfont[MAX_PATH];
+extern int g_sf_preset_index;
+
 bool load_config(const char* filename);
 bool save_config(const char* filename);
 bool load_preset_with_name(const char* preset_name);
@@ -168,6 +177,12 @@ void scan_presets(void);
 void free_presets(void);
 bool cycle_current_preset(int direction);
 void sync_current_preset_index(void);
+void scan_soundfonts(void);
+void free_soundfonts(void);
+void sync_current_soundfont_index(void);
+bool load_soundfont_by_name(const char* name);
+const char* get_soundfont_label(void);
+const char* get_sf_preset_label(void);
 void init_note_map();
 int parse_note(const char* note_str);
 void get_note_string(int midi_note, char* buf);

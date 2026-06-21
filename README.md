@@ -36,6 +36,7 @@ This project is built upon **TinySoundFont (tsf)** and **miniaudio**. Special th
 - **SYNTH Filter Layer**: Adds a resonant low-pass stage with `LP` (cutoff) and `Q` controls for musical sweep effects.
 - **Modulation**: Built-in Vibrato (with optional Rise time) and Tremolo effects.
 - **Tape Echo**: A high-quality Delay effect with adjustable feedback, saturation, and modulation.
+- **External SoundFonts**: Drop `.sf2` files next to the executable and switch instruments live from the `Sound` row (piano, strings, guitar, drums…); falls back to the built-in tone when none are present.
 
 ### 📂 Configuration & Presets
 

@@ -211,6 +211,20 @@ static void append_menu_option(char** ptr, MenuOption option) {
                 append_plain_option(ptr, "Sense:", value_buf);
             }
             break;
+        case MENU_SOUNDFONT:
+            if (is_selected(option)) {
+                append_reversed_option(ptr, "\033[47m", "SF:", get_soundfont_label());
+            } else {
+                append_plain_option(ptr, "SF:", get_soundfont_label());
+            }
+            break;
+        case MENU_SF_PRESET:
+            if (is_selected(option)) {
+                append_reversed_option(ptr, "\033[47m", "Inst:", get_sf_preset_label());
+            } else {
+                append_plain_option(ptr, "Inst:", get_sf_preset_label());
+            }
+            break;
         case MENU_OPTION_COUNT:
         case MENU_OPTION_NONE:
             break;
@@ -378,7 +392,7 @@ void print_tui() {
     } else if (g_save_status == 3) {
         ptr += sprintf(ptr, "\033[106;30m Save As: [%s]\033[0m\n", g_save_input);
     } else {
-        ptr += sprintf(ptr, "\033[90m↕↔:Nav  Ctrl+↕:Adj  Wheel:Mod  Ctrl+S:Save  Esc:Exit\033[0m\n");
+        ptr += sprintf(ptr, "\033[90m←→:Move  ↑↓:Adjust  Wheel:Adjust  Ctrl+S:Save  Esc:Exit\033[0m\n");
     }
     
     ptr += sprintf(ptr, "\033[0J"); // Clear all leftover lines below this point to handle resize/toggle

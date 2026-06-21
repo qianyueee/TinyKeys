@@ -135,7 +135,7 @@ int platform_key_to_text(int vk, char* out, int out_size) {
     return len;
 }
 
-int platform_list_presets(const char* dir, const char* ext, char*** out_list) {
+int platform_list_files(const char* dir, const char* ext, char*** out_list) {
     char pattern[MAX_PATH];
     snprintf(pattern, sizeof(pattern), "%s*%s", dir, ext);
 
@@ -428,7 +428,7 @@ static bool has_suffix_ci(const char* name, const char* ext) {
     return name_len >= ext_len && strcasecmp(name + name_len - ext_len, ext) == 0;
 }
 
-int platform_list_presets(const char* dir, const char* ext, char*** out_list) {
+int platform_list_files(const char* dir, const char* ext, char*** out_list) {
     *out_list = NULL;
 
     const char* scan_dir = (dir && dir[0]) ? dir : "./";

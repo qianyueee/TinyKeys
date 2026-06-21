@@ -51,6 +51,38 @@ static bool cycle_preset_with_fade(int direction) {
     return perform_preset_load(g_preset_files[next_index]);
 }
 
+static bool perform_soundfont_load(const char* sf_name) {
+    begin_audio_fade_out();
+    while (!is_audio_fade_out_complete()) {
+        Sleep(1);
+    }
+
+    if (!load_soundfont_by_name(sf_name)) {
+        begin_audio_fade_in();
+        return false;
+    }
+
+    update_synth_params();
+    begin_audio_fade_in();
+    save_last_state();
+    return true;
+}
+
+// Cycle the SoundFont selection across [Built-in, file0, file1, ...].
+static bool cycle_soundfont_with_fade(int direction) {
+    int total = g_soundfont_count + 1;            // +1 for the built-in font
+    int current = g_current_soundfont_index + 1;  // shift so built-in maps to 0
+    current += direction;
+    if (current < 0) current = total - 1;
+    if (current >= total) current = 0;
+
+    g_sf_preset_index = 0; // start on the first instrument of the new font
+    if (current == 0) {
+        return perform_soundfont_load(NULL); // built-in
+    }
+    return perform_soundfont_load(g_soundfont_files[current - 1]);
+}
+
 static void begin_save_as_mode(void) {
     g_save_status = SAVE_STATUS_SAVE_AS;
     g_save_input[0] = '\0';
@@ -161,6 +193,19 @@ static void adjust_menu_option(MenuOption option, float delta_units) {
         case MENU_PRESET:
             cycle_preset_with_fade(delta_units > 0.0f ? 1 : -1);
             return;
+        case MENU_SOUNDFONT:
+            cycle_soundfont_with_fade(delta_units > 0.0f ? 1 : -1);
+            return;
+        case MENU_SF_PRESET: {
+            int count = get_sf_preset_count();
+            if (count <= 1) return; // built-in / single-instrument font
+            int idx = g_sf_preset_index + (delta_units > 0.0f ? 1 : -1);
+            if (idx < 0) idx = count - 1;
+            if (idx >= count) idx = 0;
+            set_sf_preset_index(idx);
+            save_last_state();
+            return;
+        }
         case MENU_WHEEL_ASSIGN: {
             int next_value = *(int*)entry->var_ptr + (delta_units > 0.0f ? 1 : -1);
             if (next_value < 0) next_value = g_wheel_assignment_option_count - 1;
@@ -214,6 +259,26 @@ static void adjust_menu_option(MenuOption option, float delta_units) {
     }
 }
 
+// Move the menu selection to the previous/next item, flowing across menu rows and
+// wrapping around. Used by Left/Right so the whole menu reads as one ordered list.
+static void move_menu_selection(int direction) {
+    if (direction > 0) {
+        g_current_col++;
+        if (g_current_col >= g_menu_layout[g_current_row].item_count) {
+            g_current_col = 0;
+            g_current_row++;
+            if (g_current_row >= g_menu_layout_size) g_current_row = 0;
+        }
+    } else {
+        g_current_col--;
+        if (g_current_col < 0) {
+            g_current_row--;
+            if (g_current_row < 0) g_current_row = g_menu_layout_size - 1;
+            g_current_col = g_menu_layout[g_current_row].item_count - 1;
+        }
+    }
+}
+
 static void process_mouse_wheel(void) {
     int notches = platform_wheel_poll();
     if (notches == 0) {
@@ -253,8 +318,10 @@ int main(int argc, char *argv[]) {
     platform_terminal_init();
 
     scan_presets();
+    scan_soundfonts();
     load_config("config.ini");
     sync_current_preset_index();
+    sync_current_soundfont_index();
 
     // 2. Parse command line arguments for specific config
     for (int i = 1; i < argc; i++) {
@@ -275,6 +342,16 @@ int main(int argc, char *argv[]) {
     if (!init_audio_engine()) {
         return 1;
     }
+
+    // Apply the persisted SoundFont selection (the built-in font is already loaded
+    // by init_audio_engine; fall back to it if the saved file is missing).
+    if (g_current_soundfont[0]) {
+        if (!load_soundfont_by_name(g_current_soundfont)) {
+            g_current_soundfont[0] = '\0';
+            sync_current_soundfont_index();
+        }
+    }
+    set_sf_preset_index(g_sf_preset_index);
 
     // Clear screen for TUI
     printf("\033[2J");
@@ -349,7 +426,6 @@ int main(int argc, char *argv[]) {
             bool is_down = (GetAsyncKeyState(VK_DOWN) & 0x8000) != 0;
             bool is_left = (GetAsyncKeyState(VK_LEFT) & 0x8000) != 0;
             bool is_right = (GetAsyncKeyState(VK_RIGHT) & 0x8000) != 0;
-            bool is_ctrl_nav = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
 
             static int left_held = 0;
             static int right_held = 0;
@@ -366,45 +442,15 @@ int main(int argc, char *argv[]) {
             bool trigger_up = (up_held == 1) || (up_held > 400 && up_held % 30 == 0);
             bool trigger_down = (down_held == 1) || (down_held > 400 && down_held % 30 == 0);
             bool menu_changed = false;
-            if (trigger_left) {
-                g_current_col--;
-                if (g_current_col < 0) {
-                    g_current_col = g_menu_layout[g_current_row].item_count - 1;
-                }
-                menu_changed = true;
-            }
-            if (trigger_right) {
-                g_current_col++;
-                if (g_current_col >= g_menu_layout[g_current_row].item_count) {
-                    g_current_col = 0;
-                }
-                menu_changed = true;
-            }
 
-            if (trigger_up) {
-                if (is_ctrl_nav) {
-                    adjust_menu_option(get_current_menu_option(), 1.0f);
-                } else {
-                    g_current_row--;
-                    if (g_current_row < 0) g_current_row = g_menu_layout_size - 1;
-                    if (g_current_col >= g_menu_layout[g_current_row].item_count) {
-                        g_current_col = g_menu_layout[g_current_row].item_count - 1;
-                    }
-                }
-                menu_changed = true;
-            }
-            if (trigger_down) {
-                if (is_ctrl_nav) {
-                    adjust_menu_option(get_current_menu_option(), -1.0f);
-                } else {
-                    g_current_row++;
-                    if (g_current_row >= g_menu_layout_size) g_current_row = 0;
-                    if (g_current_col >= g_menu_layout[g_current_row].item_count) {
-                        g_current_col = g_menu_layout[g_current_row].item_count - 1;
-                    }
-                }
-                menu_changed = true;
-            }
+            // Left/Right move the selection through the menu (flowing across rows).
+            if (trigger_left) { move_menu_selection(-1); menu_changed = true; }
+            if (trigger_right) { move_menu_selection(1); menu_changed = true; }
+
+            // Up/Down change the selected value (Up = increase). No modifier, so this
+            // avoids the macOS Ctrl+Arrow shortcuts (Mission Control / Spaces).
+            if (trigger_up) { adjust_menu_option(get_current_menu_option(), 1.0f); menu_changed = true; }
+            if (trigger_down) { adjust_menu_option(get_current_menu_option(), -1.0f); menu_changed = true; }
 
             if (menu_changed) {
                 print_tui();
@@ -489,6 +535,7 @@ int main(int argc, char *argv[]) {
     platform_terminal_restore();
     save_last_state();
     free_presets();
+    free_soundfonts();
 
     cleanup_audio_engine();
 

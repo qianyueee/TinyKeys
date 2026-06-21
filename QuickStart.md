@@ -23,8 +23,8 @@ You only need your QWERTY keyboard to start playing. The layout is designed to m
 
 ### Command Shortcuts / 快捷键指令
 
-- `[↑][↓][←][→]`: **Navigate Menu / 菜单导航**
-- `[CTRL] + [↑]/[↓]`: **Adjust Value / 精细调节数值**
+- `[←][→]`: **Move between settings / 切换设置项**
+- `[↑][↓]`: **Adjust value (↑ increases) / 调节数值（↑ 增大，↓ 减小）**
 - `[Mouse Wheel]`: **Quick Tweak / 滚轮快速调节** (根据 `Wheel` 行的 `Assign` 逻辑)
 - `[CTRL] + [S]`: **Save Interface / 进入保存界面**
   - `[ENTER]`: **Overwrite / 覆盖当前预设**
@@ -61,6 +61,17 @@ All other keys are dedicated to performance. The default mapping follows a stric
 | `Gain`             | Fre-FX Gain.                         | ADSR后，效果器前的增益 |
 | `Master`             | Global output volume.                         | 全局输出音量（最后级增益）             |
 | `Preset`             | Switch between `.tkp` files in the directory. | 预设切换（自动识别目录下的 .tkp 文件） |
+
+### Sound: Instrument / 音色
+
+| Setting / 设置项 | Explanation / 解释说明                    | Chinese / 中文释义                 |
+| -------------------- | --------------------------------------------- | -------------------------------------- |
+| `SF`                 | Select the SoundFont: `Built-in`, or any `.sf2` file placed next to the executable. | 音色库选择：内置音色，或可执行文件同目录下的 `.sf2` 文件 |
+| `Inst`               | Choose the instrument/patch inside the loaded `.sf2`. | 选择当前 `.sf2` 中的乐器（音色编号）   |
+
+> Place `.sf2` files in the same folder as the `tinykeys` binary; they're detected at startup
+> and switchable live from the `Sound` row.
+> 将 `.sf2` 文件放在 `tinykeys` 可执行文件同一目录下，启动时自动识别，可在 `Sound` 行实时切换。
 
 ### Tune: Pitch & Dynamics / 音调与动态
 

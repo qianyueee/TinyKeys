@@ -120,6 +120,6 @@ int platform_key_to_text(int vk, char* out, int out_size);
 // Allocate (via malloc/realloc) a list of filenames in dir ending with ext
 // (case-insensitive). Caller frees each entry and the list with free().
 // Returns the number of entries; *out_list is set to the array (or NULL).
-int platform_list_presets(const char* dir, const char* ext, char*** out_list);
+int platform_list_files(const char* dir, const char* ext, char*** out_list);
 
 #endif // PLATFORM_H

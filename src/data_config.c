@@ -1,4 +1,5 @@
 #include "../include/data_config.h"
+#include "../include/audio_engine.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -6,6 +7,7 @@
 
 #define LAST_STATE_FILENAME "config.ini"
 #define PRESET_EXTENSION ".tkp"
+#define SOUNDFONT_EXTENSION ".sf2"
 
 // Menu state
 int g_semitone = 0;
@@ -159,6 +161,8 @@ ConfigEntry g_config_registry[] = {
     {"wheel_assign", &g_wheel_assign, CFG_INT, MENU_WHEEL_ASSIGN, 0.0f, (float)(WHEEL_ASSIGN_COUNT - 1), 1.0f},
     {"wheel_mode", &g_wheel_mode, CFG_INT, MENU_WHEEL_MODE, 0.0f, (float)(WHEEL_MODE_COUNT - 1), 1.0f},
     {"wheel_sense", &g_wheel_sense, CFG_FLOAT, MENU_WHEEL_SENSE, 0.25f, 8.0f, 0.25f},
+    {"soundfont", &g_current_soundfont, CFG_STRING, MENU_SOUNDFONT, 0.0f, 0.0f, 1.0f},
+    {"sf_preset", &g_sf_preset_index, CFG_INT, MENU_SF_PRESET, 0.0f, 127.0f, 1.0f},
     {"row0_start", &row_starts[0], CFG_NOTE_STRING, MENU_OPTION_NONE, 0.0f, 0.0f, 0.0f},
     {"row1_start", &row_starts[1], CFG_NOTE_STRING, MENU_OPTION_NONE, 0.0f, 0.0f, 0.0f},
     {"row2_start", &row_starts[2], CFG_NOTE_STRING, MENU_OPTION_NONE, 0.0f, 0.0f, 0.0f},
@@ -169,6 +173,10 @@ const int g_registry_size = sizeof(g_config_registry) / sizeof(g_config_registry
 
 static const MenuOption g_global_menu_items[] = {
     MENU_SHOW_KEYBOARD, MENU_GAIN, MENU_MASTER_VOLUME, MENU_PRESET
+};
+
+static const MenuOption g_sound_menu_items[] = {
+    MENU_SOUNDFONT, MENU_SF_PRESET
 };
 
 static const MenuOption g_tune_menu_items[] = {
@@ -198,6 +206,7 @@ static const MenuOption g_wheel_menu_items[] = {
 
 const MenuRow g_menu_layout[] = {
     {"System", g_global_menu_items, sizeof(g_global_menu_items) / sizeof(g_global_menu_items[0])},
+    {"Sound", g_sound_menu_items, sizeof(g_sound_menu_items) / sizeof(g_sound_menu_items[0])},
     {"Tune", g_tune_menu_items, sizeof(g_tune_menu_items) / sizeof(g_tune_menu_items[0])},
     {"SYNTH", g_adsr_menu_items, sizeof(g_adsr_menu_items) / sizeof(g_adsr_menu_items[0])},
     {"\"VB-2\":", g_vib_menu_items, sizeof(g_vib_menu_items) / sizeof(g_vib_menu_items[0])},
@@ -286,11 +295,101 @@ void scan_presets(void) {
     platform_executable_dir(dir, sizeof(dir));
 
     char** list = NULL;
-    int count = platform_list_presets(dir, PRESET_EXTENSION, &list);
+    int count = platform_list_files(dir, PRESET_EXTENSION, &list);
     g_preset_files = list;
     g_preset_count = count;
 
     sync_current_preset_index();
+}
+
+// ---- SoundFont (.sf2) discovery & selection ------------------------------
+
+char** g_soundfont_files = NULL;
+int g_soundfont_count = 0;
+int g_current_soundfont_index = -1;
+char g_current_soundfont[MAX_PATH] = "";
+int g_sf_preset_index = 0;
+
+void free_soundfonts(void) {
+    for (int i = 0; i < g_soundfont_count; i++) {
+        free(g_soundfont_files[i]);
+    }
+    free(g_soundfont_files);
+    g_soundfont_files = NULL;
+    g_soundfont_count = 0;
+    g_current_soundfont_index = -1;
+}
+
+void sync_current_soundfont_index(void) {
+    g_current_soundfont_index = -1; // built-in
+    if (!g_current_soundfont[0]) {
+        return;
+    }
+    for (int i = 0; i < g_soundfont_count; i++) {
+        if (_stricmp(g_soundfont_files[i], g_current_soundfont) == 0) {
+            g_current_soundfont_index = i;
+            return;
+        }
+    }
+}
+
+void scan_soundfonts(void) {
+    free_soundfonts();
+
+    char dir[MAX_PATH];
+    platform_executable_dir(dir, sizeof(dir));
+
+    char** list = NULL;
+    int count = platform_list_files(dir, SOUNDFONT_EXTENSION, &list);
+    g_soundfont_files = list;
+    g_soundfont_count = count;
+
+    sync_current_soundfont_index();
+}
+
+// Load a SoundFont by file name (relative to the executable dir), or built-in
+// when name is NULL/empty. Updates the current-soundfont state on success.
+bool load_soundfont_by_name(const char* name) {
+    if (!name || !name[0]) {
+        if (!set_soundfont(NULL)) {
+            return false;
+        }
+        g_current_soundfont[0] = '\0';
+        sync_current_soundfont_index();
+        return true;
+    }
+
+    char full_path[MAX_PATH];
+    build_app_path(name, full_path, sizeof(full_path));
+    if (!set_soundfont(full_path)) {
+        return false;
+    }
+    snprintf(g_current_soundfont, sizeof(g_current_soundfont), "%s", name);
+    sync_current_soundfont_index();
+    return true;
+}
+
+const char* get_soundfont_label(void) {
+    static char display_name[MAX_PATH];
+    if (g_current_soundfont_index < 0 || !g_current_soundfont[0]) {
+        return "Built-in";
+    }
+    snprintf(display_name, sizeof(display_name), "%s", g_current_soundfont);
+    size_t name_len = strlen(display_name);
+    size_t ext_len = strlen(SOUNDFONT_EXTENSION);
+    if (name_len >= ext_len && _stricmp(display_name + name_len - ext_len, SOUNDFONT_EXTENSION) == 0) {
+        display_name[name_len - ext_len] = '\0';
+    }
+    return display_name;
+}
+
+const char* get_sf_preset_label(void) {
+    static char buf[64];
+    if (g_current_soundfont_index < 0) {
+        return "Default";
+    }
+    snprintf(buf, sizeof(buf), "%s", get_sf_preset_name(g_sf_preset_index));
+    return buf;
 }
 
 const char* get_current_preset_label(void) {
